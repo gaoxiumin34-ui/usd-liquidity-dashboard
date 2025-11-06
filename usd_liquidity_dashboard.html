@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>美元流动性每日仪表盘 · FRED</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --card: #121821;
+      --text: #e7edf4;
+      --muted: #93a1b1;
+      --green: #3fb950;
+      --yellow: #f2cc60;
+      --orange: #f39c12;
+      --red: #ff6b6b;
+      --border: #223043;
+      --accent: #6cb2ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(180deg, #0b0f14, #0a0d12);
+      color: var(--text);
+    }
+    header {
+      padding: 24px 20px 10px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      letter-spacing: .5px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .wrap {
+      padding: 0 20px 40px;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      margin: 14px 0 18px;
+      align-items: center;
+    }
+    .controls input[type="password"], .controls input[type="text"] {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      outline: none;
+    }
+    .btn {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #172131;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn:hover { background: #1b2a3d; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media(min-width: 780px) {
+      .grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .card {
+      background: linear-gradient(180deg, #0f1622, #0b111a);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    }
+    .title-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .series {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .value-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+    .v {
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .date {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .signal {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0d1420;
+    }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      box-shadow: 0 0 10px rgba(0,0,0,.4) inset;
+    }
+    .green { background: var(--green); }
+    .yellow { background: var(--yellow); }
+    .orange { background: var(--orange); }
+    .red { background: var(--red); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 6px;
+      text-align: left;
+    }
+    th { color: var(--muted); font-weight: 500; }
+    .footer {
+      margin-top: 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    .summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0 6px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #0e1521;
+      border: 1px solid var(--border);
+    }
+    .badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>美元流动性每日仪表盘</h1>
+    <div class="sub">数据源：FRED（圣路易斯联储）。台北时间自动判读 · 版本 v1（信号灯表格）。</div>
+  </header>
+  <div class="wrap">
+    <div class="controls">
+      <input id="fredKey" type="password" placeholder="输入你的 FRED API Key（首次必填）">
+      <button class="btn" id="saveKey">保存密钥</button>
+      <button class="btn" id="refresh">刷新数据</button>
+    </div>
+
+    <div class="summary" id="overallBox">
+      <span class="signal"><span id="overallDot" class="dot yellow"></span><span id="overallText">加载中…</span></span>
+      <span class="badge" id="timeNow">--</span>
+      <span class="badge">规则：RRP<100B 且 Reserves<3T → 紧张</span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="title-row">
+          <div class="title">逆回购余额（ON RRP）</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/RRPONTSYD" target="_blank">RRPONTSYD</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="rrpVal">--</div>
+          <div class="signal" id="rrpSig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="rrpDate">--</div>
+      </div>
+
+      <div class="card">
+        <div class="title-row">
+          <div class="title">银行准备金余额（Reserves）</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/WRESBAL" target="_blank">WRESBAL</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="resVal">--</div>
+          <div class="signal" id="resSig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="resDate">--</div>
+      </div>
+
+      <div class="card">
+        <div class="title-row">
+          <div class="title">SOFR（隔夜担保融资利率）</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/SOFR" target="_blank">SOFR</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="sofrVal">--</div>
+          <div class="signal" id="sofrSig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="sofrDate">--</div>
+      </div>
+
+      <div class="card">
+        <div class="title-row">
+          <div class="title">EFFR（联邦基金有效利率）</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/EFFR" target="_blank">EFFR</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="effrVal">--</div>
+          <div class="signal" id="effrSig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="effrDate">--</div>
+      </div>
+
+      <div class="card">
+        <div class="title-row">
+          <div class="title">美联储总资产（WALCL）</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/WALCL" target="_blank">WALCL</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="walclVal">--</div>
+          <div class="signal" id="walclSig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="walclDate">--</div>
+      </div>
+
+      <div class="card">
+        <div class="title-row">
+          <div class="title">M2 货币供应量</div>
+          <a class="series" href="https://fred.stlouisfed.org/series/M2SL" target="_blank">M2SL</a>
+        </div>
+        <div class="value-row">
+          <div class="v" id="m2Val">--</div>
+          <div class="signal" id="m2Sig"><span class="dot yellow"></span><span>加载中</span></div>
+        </div>
+        <div class="date" id="m2Date">--</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <table>
+        <thead>
+          <tr>
+            <th>指标</th><th>阈值规则</th><th>解释</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>ON RRP</td>
+            <td><strong>&lt; 100B → 红</strong>；100–300B → 橙；0.3–1T → 黄；&gt;1T → 绿</td>
+            <td>余额低说明体系“可停泊的闲钱”不足，趋紧</td>
+          </tr>
+          <tr>
+            <td>Reserves</td>
+            <td><strong>&lt; 3T → 红</strong>；3–3.5T → 橙；3.5–4T → 黄；&gt;4T → 绿</td>
+            <td>银行在美联储的“口袋现金”，越低越紧</td>
+          </tr>
+          <tr>
+            <td>SOFR vs EFFR</td>
+            <td>SOFR - EFFR &gt; 5bp → 橙；&gt; 10bp → 红</td>
+            <td>短端资金价格偏高，显示紧张</td>
+          </tr>
+          <tr>
+            <td>WALCL</td>
+            <td>近月同比缩表 → 橙/红；扩表 → 绿</td>
+            <td>央行总量操作方向</td>
+          </tr>
+          <tr>
+            <td>M2</td>
+            <td>同比显著回落 → 偏紧；回升 → 偏松</td>
+            <td>“钱的总体量”变化</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="footer">提示：周度/月度指标（WRESBAL, WALCL, M2SL）按最新公布期更新；其余为工作日更新。判定仅作信息参考，不构成投资建议。</div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const tz = 'Asia/Taipei';
+  const now = new Date();
+  document.getElementById('timeNow').textContent = new Intl.DateTimeFormat('zh-CN', {
+    dateStyle: 'medium', timeStyle: 'short', hour12: false, timeZone: tz
+  }).format(now);
+
+  const $ = (id) => document.getElementById(id);
+  const setSignal = (el, levelText, levelColor) => {
+    el.querySelector('.dot').className = 'dot ' + levelColor;
+    el.querySelector('span:nth-child(2)').textContent = levelText;
+  };
+
+  // Load / save API key
+  const saved = localStorage.getItem('FRED_API_KEY') || '';
+  if (saved) $('fredKey').value = saved;
+  $('saveKey').onclick = () => {
+    const key = $('fredKey').value.trim();
+    if (!key) { alert('请输入 FRED API Key'); return; }
+    localStorage.setItem('FRED_API_KEY', key);
+    alert('已保存。');
+  };
+
+  const seriesList = [
+    { id: 'RRPONTSYD', name: 'rrp', elV:'rrpVal', elD:'rrpDate', elS:'rrpSig', fmt: v => '$' + (v/1e9).toFixed(1) + 'B' },
+    { id: 'WRESBAL',   name: 'res', elV:'resVal', elD:'resDate', elS:'resSig', fmt: v => '$' + (v/1e12).toFixed(3) + 'T' },
+    { id: 'SOFR',      name: 'sofr', elV:'sofrVal', elD:'sofrDate', elS:'sofrSig', fmt: v => v.toFixed(2) + '%' , percent: true},
+    { id: 'EFFR',      name: 'effr', elV:'effrVal', elD:'effrDate', elS:'effrSig', fmt: v => v.toFixed(2) + '%', percent: true},
+    { id: 'WALCL',     name: 'walcl', elV:'walclVal', elD:'walclDate', elS:'walclSig', fmt: v => '$' + (v/1e12).toFixed(3) + 'T' },
+    { id: 'M2SL',      name: 'm2', elV:'m2Val', elD:'m2Date', elS:'m2Sig', fmt: v => '$' + (v/1e12).toFixed(3) + 'T' }
+  ];
+
+  const state = {};
+  const fetchSeries = async (sid) => {
+    const key = localStorage.getItem('FRED_API_KEY') || $('fredKey').value.trim();
+    if (!key) throw new Error('请先在上方输入 FRED API Key 并保存');
+    // get last 400 observations to be safe for weekly/monthly series
+    const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${sid}&sort_order=desc&observation_start=2018-01-01&file_type=json&api_key=${key}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('FRED 请求失败：' + r.status);
+    const j = await r.json();
+    const obs = (j.observations || []).filter(o => o.value !== '.' && o.value !== '');
+    if (!obs.length) throw new Error('无有效数据：' + sid);
+    const latest = obs[0];
+    const prev = obs[1] || latest;
+    return {
+      date: latest.date,
+      value: parseFloat(latest.value),
+      prevValue: parseFloat(prev.value)
+    };
+  };
+
+  const judge = () => {
+    // RRP thresholds
+    const rrp = state['RRPONTSYD']?.value;
+    const res = state['WRESBAL']?.value;
+    const sofr = state['SOFR']?.value;
+    const effr = state['EFFR']?.value;
+
+    const rrpB = rrp !== undefined ? rrp/1e9 : NaN;
+    const resT = res !== undefined ? res/1e12 : NaN;
+
+    // Individual signals
+    if (!isNaN(rrpB)) {
+      if (rrpB < 100) setSignal($('rrpSig'),'紧张', 'red');
+      else if (rrpB < 300) setSignal($('rrpSig'),'偏紧', 'orange');
+      else if (rrpB < 1000) setSignal($('rrpSig'),'中性', 'yellow');
+      else setSignal($('rrpSig'),'宽松', 'green');
+    }
+
+    if (!isNaN(resT)) {
+      if (resT < 3.0) setSignal($('resSig'),'紧张', 'red');
+      else if (resT < 3.5) setSignal($('resSig'),'偏紧', 'orange');
+      else if (resT < 4.0) setSignal($('resSig'),'中性', 'yellow');
+      else setSignal($('resSig'),'宽松', 'green');
+    }
+
+    if (!isNaN(sofr) && !isNaN(effr)) {
+      const spread = (sofr - effr) * 100; // bps
+      if (spread > 10) setSignal($('sofrSig'), `紧张（+${spread.toFixed(0)}bp）`, 'red');
+      else if (spread > 5) setSignal($('sofrSig'), `偏紧（+${spread.toFixed(0)}bp）`, 'orange');
+      else setSignal($('sofrSig'), `中性（${spread.toFixed(0)}bp）`, 'yellow');
+      // EFFR独立显示稳定性
+      setSignal($('effrSig'), '政策锚', 'yellow');
+    }
+
+    // WALCL/M2 简单方向
+    const walcl = state['WALCL']?.value;
+    const walclPrev = state['WALCL']?.prevValue;
+    if (!isNaN(walcl) && !isNaN(walclPrev)) {
+      const chg = walcl - walclPrev;
+      if (chg < 0) setSignal($('walclSig'),'缩表', 'orange'); else setSignal($('walclSig'),'扩表/持稳', 'yellow');
+    }
+    const m2 = state['M2SL']?.value;
+    const m2Prev = state['M2SL']?.prevValue;
+    if (!isNaN(m2) && !isNaN(m2Prev)) {
+      const chg = m2 - m2Prev;
+      if (chg < 0) setSignal($('m2Sig'),'回落', 'orange'); else setSignal($('m2Sig'),'回升/持稳', 'yellow');
+    }
+
+    // Overall
+    let score = 0;
+    if (!isNaN(rrpB)) score += (rrpB < 100) ? 2 : (rrpB < 300 ? 1 : 0);
+    if (!isNaN(resT)) score += (resT < 3.0) ? 2 : (resT < 3.5 ? 1 : 0);
+    if (!isNaN(sofr) && !isNaN(effr)) {
+      const spread = (sofr - effr) * 100;
+      score += (spread > 10) ? 2 : (spread > 5 ? 1 : 0);
+    }
+    const dot = $('overallDot');
+    const txt = $('overallText');
+    if (score >= 5) { dot.className='dot red'; txt.textContent='总体：紧张'; }
+    else if (score >= 3) { dot.className='dot orange'; txt.textContent='总体：偏紧'; }
+    else { dot.className='dot yellow'; txt.textContent='总体：中性'; }
+  };
+
+  const updateCard = (sid, data) => {
+    state[sid] = data;
+    const obj = seriesList.find(s => s.id === sid);
+    if (!obj) return;
+    const v = obj.percent ? data.value : data.value;
+    $(obj.elV).textContent = obj.fmt(v);
+    const d = new Date(data.date + 'T00:00:00Z');
+    const ds = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeZone: tz }).format(d);
+    $(obj.elD).textContent = '数据期：' + ds;
+  };
+
+  const loadAll = async () => {
+    try {
+      const promises = seriesList.map(s => fetchSeries(s.id).then(d => updateCard(s.id, d)));
+      await Promise.all(promises);
+      judge();
+    } catch (e) {
+      alert(e.message || e.toString());
+    }
+  };
+
+  $('refresh').onclick = loadAll;
+
+  // Auto load if key present
+  if (saved) { loadAll(); }
+})();</script>
+</body>
+</html>
